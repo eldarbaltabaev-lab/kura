@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Noto+Serif+JP:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=3">
 </head>
 <body>
 <div class="app">
@@ -42,6 +42,7 @@
         <p id="sub" class="sub"></p>
       </div>
       <div class="meta">
+        <span id="demo" hidden></span><!-- нужен старым версиям app.js из кэша -->
         <span id="today"></span>
       </div>
     </header>
@@ -56,7 +57,15 @@
 </form></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="js/store.js"></script>
-<script src="js/app.js"></script>
+<script>
+// если код упал и экран пуст, показываем причину; данные в браузере не трогаем
+addEventListener('error', e => {
+  const v = document.getElementById('view'); if (!v || v.children.length) return;
+  v.innerHTML = '<section class="card"><h2>Страница не загрузилась</h2><p>Ваши данные целы. Обновите страницу без кэша: <b>Ctrl+Shift+R</b> (на телефоне — закройте и откройте вкладку).</p><p class="hint"></p></section>';
+  v.querySelector('.hint').textContent = 'Ошибка: ' + (e.message || e.error);
+});
+</script>
+<script src="js/store.js?v=3"></script>
+<script src="js/app.js?v=3"></script>
 </body>
 </html>
