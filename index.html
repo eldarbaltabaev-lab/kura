@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Кура — учёт лавки</title>
+<meta name="claude:search" content="Учёт магазина в браузере: склад, касса, приход товара, переоценка, доходы и расходы, отчёты о прибыли. Оформлен в стиле винтажной Японии: бумага васи, тушь, киноварная печать и узор волн сэйгаиха. Похож на кассовые и складские программы для малого бизнеса.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Noto+Serif+JP:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <a class="brand" href="#dashboard">
+      <span class="seal">蔵</span>
+      <span><b>Кура</b><small id="shopName">учёт лавки</small></span>
+    </a>
+    <nav class="nav">
+      <a href="#dashboard"><i>帳</i>Сводка</a>
+      <a href="#pos"><i>売</i>Касса</a>
+      <a href="#stock"><i>庫</i>Склад</a>
+      <a href="#receipt"><i>入</i>Приход</a>
+      <a href="#prices"><i>価</i>Цены</a>
+      <a href="#finance"><i>金</i>Финансы</a>
+      <a href="#journal"><i>記</i>Журнал</a>
+      <a href="#config"><i>設</i>Настройки</a>
+    </nav>
+    <svg class="sun" viewBox="0 0 200 120" aria-hidden="true">
+      <circle cx="140" cy="44" r="30" fill="#c8402f"/>
+      <path d="M0 120V84q25-18 50 0t50 0 50 0 50 0v36z" fill="#2c3d57"/>
+      <path d="M0 120v-22q25-16 50 0t50 0 50 0 50 0v22z" fill="#a9b8c9" opacity=".25"/>
+    </svg>
+  </aside>
+
+  <main>
+    <header class="top">
+      <div>
+        <h1 id="title">Сводка</h1>
+        <p id="sub" class="sub"></p>
+      </div>
+      <div class="meta">
+        <span id="demo" class="chip" hidden>Демо-данные</span>
+        <span id="today"></span>
+      </div>
+    </header>
+    <div id="view"></div>
+  </main>
+</div>
+
+<dialog id="dlg"><form id="dlgF" method="dialog"></form></dialog>
+<dialog id="ask"><form method="dialog">
+  <p id="askT"></p>
+  <div class="acts"><span class="sp"></span><button class="btn" value="no">Отмена</button><button class="btn pri" id="askOk" value="ok">Да</button></div>
+</form></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/store.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
