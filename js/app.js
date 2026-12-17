@@ -42,18 +42,30 @@ function seed() {
   const rin = [0, 1, 6, 9].map(i => ({ pid: products[i].id, name: products[i].name, qty: 20, cost: products[i].cost }));
   ops.push({ id: 'rin1', type: 'in', ts: now - 12 * DAY, supplier: 'Поставщик «Уджи»', items: rin, total: rin.reduce((t, i) => t + i.qty * i.cost, 0) });
   const expenses = [['Аренда', 180000, 16], ['Коммунальные', 24000, 11], ['Упаковка', 9500, 8], ['Реклама', 30000, 5], ['Зарплата', 150000, 2]]
-    .map(([cat, sum, d]) => ({ id: uid() + cat, ts: now - d * DAY, cat, sum, note: '' }));
+    .map(([cat, sum, d]) => ({ id: uid() + cat, ts: now - d * DAY, cat, sum, note: '', wallet: 'bank', kind: 'out' }));
   ops.sort((a, b) => a.ts - b.ts);
   return {
     v: 1, demo: true, seq, products, ops, expenses,
-    cfg: { shop: 'Лавка «Сакура»', currency: '₸', markup: 80, round: 10, neg: false, expCats: ['Аренда', 'Зарплата', 'Коммунальные', 'Упаковка', 'Реклама', 'Налоги', 'Прочее'] }
+    cfg: { ...DEF(), shop: 'Лавка «Сакура»', budgets: { Аренда: 180000, Упаковка: 15000, Реклама: 25000 }, wallets: { cash: 50000, bank: 200000 } }
   };
+}
+// настройки по умолчанию; новые поля добавляются к старым сохранениям при загрузке
+const DEF = () => ({
+  shop: 'Моя лавка', currency: '₸', markup: 80, round: 10, neg: false, v2: true,
+  expCats: ['Аренда', 'Зарплата', 'Закуп', 'Коммунальные', 'Упаковка', 'Транспорт', 'Реклама', 'Налоги', 'Хозтовары', 'Еда', 'Прочее'],
+  inCats: ['Вложение', 'Возврат', 'Прочий доход'],
+  budgets: {}, wallets: { cash: 0, bank: 0 }, learn: {}
+});
+function migrate(d) {
+  const c = { ...DEF(), ...d.cfg };
+  if (!d.cfg.v2) { c.expCats = [...new Set([...(d.cfg.expCats || []), ...DEF().expCats])]; c.v2 = true; }
+  d.cfg = c; return d;
 }
 const blank = () => { const s = seed(); return { ...s, demo: false, seq: 0, products: [], ops: [], expenses: [] }; };
 
 let S = Store.load();
 const save = () => { if (!Store.save(S)) toast('Не удалось сохранить: память браузера недоступна'); };
-if (!S) { S = seed(); Store.save(S); }
+if (!S) { S = seed(); Store.save(S); } else migrate(S);
 const money = n => (r2(n) || 0).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + '\u00a0' + S.cfg.currency;
 const qtyF = n => (r2(n) || 0).toLocaleString('ru-RU');
 const P = id => S.products.find(p => p.id === id);
@@ -94,10 +106,10 @@ function stats(a, b) {
     }
   }
   for (const o of ops) if (o.type === 'adjust') for (const i of o.items) loss -= i.qty * i.cost; // недостача (+) / излишек (−)
-  const ex = S.expenses.filter(e => e.ts >= a && e.ts < b);
-  const exp = ex.reduce((t, e) => t + e.sum, 0);
+  const all = S.expenses.filter(e => e.ts >= a && e.ts < b), ex = all.filter(e => e.kind !== 'in');
+  const exp = ex.reduce((t, e) => t + e.sum, 0), inc = all.filter(e => e.kind === 'in').reduce((t, e) => t + e.sum, 0);
   ex.forEach(e => byCat[e.cat] = (byCat[e.cat] || 0) + e.sum);
-  return { n: sales.length, rev, cogs, gross: rev - cogs, exp, loss, net: rev - cogs - exp - loss, avg: sales.length ? rev / sales.length : 0, byP, byPay, byCat, ex };
+  return { n: sales.length, rev, cogs, gross: rev - cogs, exp, inc, loss, net: rev - cogs - exp - loss, avg: sales.length ? rev / sales.length : 0, byP, byPay, byCat, ex };
 }
 const bars = (rows, f = money) => {
   if (!rows.length) return '<p class="empty">Пока нет данных</p>';
@@ -115,7 +127,7 @@ const st = {
   fin: { k: 'month', from: '', to: '' },
   jr: { type: '' }
 };
-const newRc = () => ({ supplier: '', rows: [{ pid: '', qty: 1, cost: 0 }], upd: false, mk: S.cfg.markup });
+const newRc = () => ({ supplier: '', rows: [{ pid: '', qty: 1, cost: 0 }], upd: false, mk: S.cfg.markup, paid: 'cash' });
 
 // ───────────── экраны ─────────────
 const V = {
@@ -169,6 +181,18 @@ const V = {
       </div>`;
     },
     after() { if (matchMedia('(pointer:fine)').matches) $('#posQ')?.focus(); }
+  },
+
+  money: {
+    t: 'Кошелёк', sub: 'Пишите трату одной строкой: «4500 упаковка коробки», Enter — записать',
+    r() {
+      return `<div class="mny">
+          <section class="card entry" id="entry">${entryForm()}</section>
+          <section class="card"><h2><span class="kj">財布</span>Деньги сейчас</h2><div id="wal">${walletsHtml()}</div></section>
+        </div>
+        <div id="mBody">${moneyBody()}</div>`;
+    },
+    after() { if (matchMedia('(pointer:fine)').matches) $('#mText')?.focus(); }
   },
 
   stock: {
@@ -254,6 +278,7 @@ const V = {
             <label>Округление цен<select id="cfRound">${[1, 10, 50, 100, 500].map(r => opt(r, r, c.round)).join('')}</select></label>
             <label class="chk"><input type="checkbox" id="cfNeg" ${c.neg ? 'checked' : ''}>Продавать в минус</label>
             <label class="w">Статьи расходов (через запятую)<input id="cfExp" value="${esc(c.expCats.join(', '))}"></label>
+            <label class="w">Статьи доходов (через запятую)<input id="cfIn" value="${esc(c.inCats.join(', '))}"></label>
           </div>
         </section>
         <section class="card"><h2><span class="kj">保存</span>Данные</h2>
@@ -412,6 +437,7 @@ function rcForm() {
       <input id="rcMk" inputmode="decimal" value="${esc(r.mk)}" style="width:90px" aria-label="Наценка, %"> %
       <span class="sp"></span>
       <button class="btn ghost" data-act="rcReset">Очистить</button>
+      <select id="rcPaid" style="width:auto" aria-label="Оплата поставщику">${opt('cash', 'Оплачено наличными', r.paid)}${opt('bank', 'Оплачено со счёта', r.paid)}${opt('', 'Не оплачено (в долг)', r.paid)}</select>
       <button class="btn pri" data-act="rcPost">Провести приход</button>
     </div>`;
 }
@@ -426,7 +452,7 @@ function rcPost() {
     if (r.upd) p.price = roundP(p.cost * (1 + num(r.mk) / 100));
     return { pid: p.id, name: p.name, qty: q, cost: c };
   });
-  S.ops.push({ id: uid(), type: 'in', ts: Date.now(), supplier: r.supplier.trim(), items, total: r2(items.reduce((t, i) => t + i.qty * i.cost, 0)) });
+  S.ops.push({ id: uid(), type: 'in', ts: Date.now(), supplier: r.supplier.trim(), paid: r.paid || '', items, total: r2(items.reduce((t, i) => t + i.qty * i.cost, 0)) });
   save(); toast(`Приход проведён: ${items.length} поз.`); st.rc = newRc(); render();
 }
 
@@ -471,39 +497,230 @@ function finBody() {
           <div class="sum"><span>Валовая прибыль</span><span>${money(s.gross)}</span></div>
           <div><span>− Расходы</span><span>${money(s.exp)}</span></div>
           <div><span>− Списания и недостачи</span><span>${money(s.loss)}</span></div>
+
           <div class="big"><span>Чистая прибыль</span><span class="${s.net < 0 ? 'neg' : ''}">${money(s.net)}</span></div>
         </div>
+        ${s.inc ? `<p class="hint" style="margin-top:8px">Прочие поступления (вложения, возвраты): ${money(s.inc)} — в прибыль не входят.</p>` : ''}
         <h2 style="margin-top:20px"><span class="kj">支払</span>По способу оплаты</h2>
         ${bars(Object.entries(s.byPay).map(([k, v]) => [PAY[k] || k, v]))}
       </section>
-      <section class="card"><h2><span class="kj">経費</span>Добавить расход</h2>
-        <form id="expF" class="fg">
-          <label>Дата<input type="date" name="date" value="${dkey(Date.now())}" required></label>
-          <label>Статья<input name="cat" list="expList" required placeholder="Аренда"></label>
-          <label>Сумма<input name="sum" inputmode="decimal" required placeholder="0"></label>
-          <label>Комментарий<input name="note"></label>
-          <div class="w"><button class="btn pri">Записать расход</button></div>
-        </form>
-        <datalist id="expList">${S.cfg.expCats.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
-        <h2 style="margin-top:20px"><span class="kj">内訳</span>Расходы по статьям</h2>
+      <section class="card"><h2><span class="kj">内訳</span>Расходы по статьям</h2>
         ${bars(Object.entries(s.byCat).sort((x, y) => y[1] - x[1]))}
+        <div class="acts"><a class="btn ghost" href="#money">Записать трату в «Кошельке»</a></div>
       </section>
       <section class="card"><h2><span class="kj">人気</span>Товары: выручка и прибыль</h2>
         ${top.length ? `<div class="scroll"><table><thead><tr><th>Товар</th><th class="n">Продано</th><th class="n">Выручка</th><th class="n">Прибыль</th></tr></thead><tbody>
         ${top.map(x => `<tr><td>${esc(x.name)}</td><td class="n">${qtyF(x.qty)}</td><td class="n">${money(x.sum)}</td><td class="n">${money(x.profit)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">Продаж нет</p>'}
       </section>
-      <section class="card"><h2><span class="kj">記録</span>Расходы за период</h2>
-        <ul class="list">${s.ex.sort((x, y) => y.ts - x.ts).map(e => `<li><span>${esc(e.cat)}${e.note ? ' · ' + esc(e.note) : ''}<br><small>${new Date(e.ts).toLocaleDateString('ru-RU')}</small></span>
-          <span><b>${money(e.sum)}</b> <button class="btn sm ghost danger" data-act="delExp" data-id="${e.id}" aria-label="Удалить">✕</button></span></li>`).join('') || '<li class="empty">Расходов нет</li>'}</ul>
-      </section>
     </div>`;
 }
+
+
+// ───────────── кошелёк: траты и прочие доходы ─────────────
+const WAL = { cash: 'Наличные', bank: 'Счёт / карта' };
+const PAL = ['#b5352a', '#1d3557', '#9a7631', '#3d6a38', '#6b4c7a', '#2f6f73', '#a0522d', '#4f5d75', '#8c3b5e', '#5b6b2f'];
+const colorOf = c => { let h = 0; for (const ch of String(c)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PAL[h % PAL.length]; };
+// слова-подсказки: по ним статья выбирается сама
+const KW = {
+  'Аренда': ['аренд'], 'Зарплата': ['зарплат', 'зп', 'аванс', 'оклад', 'премия'], 'Закуп': ['закуп', 'товар', 'оптом'],
+  'Коммунальные': ['свет', 'вода', 'газ', 'электр', 'коммун', 'интернет', 'связь', 'телефон'],
+  'Упаковка': ['пакет', 'короб', 'упаков', 'скотч', 'лента', 'бумаг'], 'Транспорт': ['такси', 'бензин', 'доставк', 'курьер', 'парковк', 'автобус'],
+  'Реклама': ['реклам', 'таргет', 'инстаграм', 'instagram', 'листовк', 'баннер', 'визитк'], 'Налоги': ['налог', 'ипн', 'опв', 'осмс', 'соцотч'],
+  'Хозтовары': ['мыло', 'хоз', 'уборк', 'лампоч', 'тряпк'], 'Еда': ['обед', 'кофе', 'еда', 'чай', 'вода'],
+  'Вложение': ['вложил', 'вложение', 'пополн'], 'Возврат': ['возврат', 'вернул']
+};
+const mst = { kind: 'out', text: '', cat: '', pinned: false, wallet: 'cash', date: '', m: 0, q: '', fc: '' };
+const catsOf = k => k === 'in' ? S.cfg.inCats : S.cfg.expCats;
+const words = t => t.toLowerCase().split(/[^a-zа-яё0-9]+/i).filter(w => w.length >= 2);
+
+function parseEntry(text) {
+  const m = text.match(/(\d+(?:[ \u00a0]\d{3})*(?:[.,]\d+)?)\s*(к|k|тыс\.?)?(?![a-zа-яё])/i);
+  if (!m) return { sum: 0, note: text.trim() };
+  const sum = num(m[1]) * (m[2] ? 1000 : 1);
+  const note = (text.slice(0, m.index) + ' ' + text.slice(m.index + m[0].length)).replace(/₸|тг\.?(?![a-zа-яё])|тенге/gi, '').replace(/\s+/g, ' ').replace(/^(на|за)\s+/i, '').trim();
+  return { sum: r2(sum), note };
+}
+function guessCat(note, kind) {
+  const list = catsOf(kind), ws = words(note);
+  for (const w of ws) { const c = S.cfg.learn[w]; if (c && list.includes(c)) return c; }
+  for (const w of ws) for (const c of list) { const n = c.toLowerCase(); if (w.length >= 4 && (n.startsWith(w.slice(0, 5)) || w.startsWith(n.slice(0, 5)))) return c; }
+  for (const w of ws) for (const c of list) if ((KW[c] || []).some(k => w.startsWith(k))) return c;
+  return '';
+}
+function learn(note, cat) {
+  for (const w of words(note)) if (w.length >= 3 && !/^\d+$/.test(w)) S.cfg.learn[w] = cat;
+  const k = Object.keys(S.cfg.learn); if (k.length > 600) k.slice(0, k.length - 600).forEach(x => delete S.cfg.learn[x]);
+}
+function entryForm() {
+  const m = mst; m.date ||= dkey(Date.now());
+  return `<div class="tools" style="margin:0">
+      <div class="seg">${[['out', 'Расход'], ['in', 'Доход']].map(([k, l]) => `<button data-act="mKind" data-k="${k}" aria-pressed="${m.kind === k}">${l}</button>`).join('')}</div>
+      <span class="sp"></span>
+      <div class="seg">${Object.entries(WAL).map(([k, l]) => `<button data-act="mWal" data-k="${k}" aria-pressed="${m.wallet === k}">${l}</button>`).join('')}</div>
+      <input type="date" id="mDate" value="${m.date}" style="width:auto" aria-label="Дата">
+    </div>
+    <div class="big"><input id="mText" autocomplete="off" value="${esc(m.text)}" placeholder="${m.kind === 'in' ? 'Например: 100000 вложил в оборот' : 'Например: 4500 упаковка коробки'}" aria-label="Сумма и на что">
+      <button class="btn pri" data-act="mSave">Записать</button></div>
+    <p class="hint" id="mPrev">${entryPreview()}</p>
+    <div class="chips" id="mChips">${chipsHtml()}</div>`;
+}
+function chipsHtml() {
+  return catsOf(mst.kind).map(c => `<button class="cchip" style="--c:${colorOf(c)}" data-act="mCat" data-k="${esc(c)}" aria-pressed="${mst.cat === c}"><i></i>${esc(c)}</button>`).join('')
+    + `<button class="cchip add" data-act="mNewCat">+ статья</button>`;
+}
+function entryPreview() {
+  const { sum, note } = parseEntry(mst.text);
+  if (!sum) return 'Сначала сумма, потом на что. «5к такси» = 5 000. Статья подберётся сама, её можно сменить кнопкой ниже.';
+  return `${mst.kind === 'in' ? '+' : '−'}${money(sum)} · <b>${esc(mst.cat || 'выберите статью')}</b>${note ? ' · ' + esc(note) : ''} · ${WAL[mst.wallet]}`;
+}
+function onEntryInput(el) {
+  mst.text = el.value;
+  if (!mst.pinned) { const g = guessCat(parseEntry(el.value).note, mst.kind); if (g) mst.cat = g; }
+  $('#mPrev').innerHTML = entryPreview(); $('#mChips').innerHTML = chipsHtml();
+}
+const entryTs = d => d === dkey(Date.now()) ? Date.now() : (t => isFinite(t) ? t : Date.now())(new Date(d + 'T12:00').getTime());
+function mSave() {
+  const m = mst, { sum, note } = parseEntry(m.text);
+  if (!(sum > 0)) return toast('Укажите сумму: например «2500 такси»');
+  const cat = m.cat || (m.kind === 'in' ? 'Прочий доход' : 'Прочее'), list = catsOf(m.kind);
+  if (!list.includes(cat)) list.push(cat);
+  const e = { id: uid(), ts: entryTs(m.date), cat, sum, note, wallet: m.wallet, kind: m.kind };
+  S.expenses.push(e); learn(note, cat); save();
+  m.text = ''; m.pinned = false; m.cat = '';
+  toast(`${m.kind === 'in' ? 'Доход' : 'Расход'} ${money(sum)} · ${cat}`, () => { S.expenses = S.expenses.filter(x => x !== e); save(); drawMoney(true); });
+  drawMoney(true);
+}
+function wallets() {
+  const w = { cash: num(S.cfg.wallets.cash), bank: num(S.cfg.wallets.bank) };
+  for (const o of live()) {
+    if (o.type === 'sale') w[o.pay === 'cash' ? 'cash' : 'bank'] += o.total;
+    if (o.type === 'in' && w[o.paid] != null) w[o.paid] -= o.total;
+  }
+  for (const e of S.expenses) { const k = e.wallet === 'bank' ? 'bank' : 'cash'; w[k] += e.kind === 'in' ? e.sum : -e.sum; }
+  return w;
+}
+function walletsHtml() {
+  const w = wallets();
+  return `<div class="wal">${Object.entries(WAL).map(([k, l]) => `<div><span>${l}</span><b class="${w[k] < 0 ? 'neg' : ''}">${money(w[k])}</b></div>`).join('')}
+    <div class="all"><span>Всего</span><span class="${w.cash + w.bank < 0 ? 'neg' : ''}">${money(w.cash + w.bank)}</span></div></div>
+    <p class="hint">Считается так: остаток на начало + продажи − траты − оплаченные приходы + прочие доходы.</p>
+    <div class="acts"><button class="btn sm ghost" data-act="mStart">Остаток на начало</button></div>`;
+}
+const monthBounds = off => { const n = new Date(); return [new Date(n.getFullYear(), n.getMonth() + off, 1).getTime(), new Date(n.getFullYear(), n.getMonth() + off + 1, 1).getTime()]; };
+function moneyBody() {
+  const m = mst, [a, b] = monthBounds(m.m), [pa, pb] = monthBounds(m.m - 1);
+  const all = S.expenses.filter(e => e.ts >= a && e.ts < b), out = all.filter(e => e.kind !== 'in');
+  const spent = out.reduce((t, e) => t + e.sum, 0), inc = all.filter(e => e.kind === 'in').reduce((t, e) => t + e.sum, 0);
+  const prev = S.expenses.filter(e => e.kind !== 'in' && e.ts >= pa && e.ts < pb).reduce((t, e) => t + e.sum, 0);
+  const days = m.m === 0 ? new Date().getDate() : new Date(b - 1).getDate();
+  const byCat = {}; out.forEach(e => byCat[e.cat] = (byCat[e.cat] || 0) + e.sum);
+  const top = Object.entries(byCat).sort((x, y) => y[1] - x[1])[0];
+  const diff = prev ? Math.round((spent - prev) / prev * 100) : null;
+  const title = new Date(a).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }).replace(' г.', '');
+  const nDays = new Date(b - 1).getDate(), perDay = [...Array(nDays)].map((_, i) => out.filter(e => new Date(e.ts).getDate() === i + 1).reduce((t, e) => t + e.sum, 0));
+  const mx = Math.max(...perDay, 1);
+  const cats = [...new Set([...Object.keys(byCat), ...Object.keys(S.cfg.budgets)])].sort((x, y) => (byCat[y] || 0) - (byCat[x] || 0));
+  return `<div class="mhead"><button class="btn ghost" data-act="mMonth" data-d="-1" aria-label="Предыдущий месяц">‹</button>
+      <h2>${title[0].toUpperCase() + title.slice(1)}</h2>
+      <button class="btn ghost" data-act="mMonth" data-d="1" aria-label="Следующий месяц" ${m.m >= 0 ? 'disabled' : ''}>›</button></div>
+    <section class="kpis">
+      ${kpi('Потрачено', money(spent), diff == null ? 'в прошлом месяце трат не было' : `${diff > 0 ? '+' : ''}${diff}% к прошлому месяцу (${money(prev)})`, diff > 0 ? 'neg' : '')}
+      ${kpi('В среднем в день', money(Math.round(spent / days)), `за ${days} дн.`)}
+      ${kpi('Больше всего на', top ? esc(top[0]) : '—', top ? `${money(top[1])} · ${Math.round(top[1] / spent * 100)}% трат` : 'трат нет')}
+      ${kpi('Прочие доходы', money(inc), 'вложения, возвраты и т. п.', inc ? 'pos-v' : '')}
+    </section>
+    <div class="grid2">
+      <section class="card"><h2><span class="kj">日々</span>Траты по дням</h2>
+        <div class="cols">${perDay.map((v, i) => `<div class="col" title="${i + 1}: ${money(v)}"><b style="height:${v / mx * 100}%"></b><span>${(i + 1) % 5 === 0 || i === 0 ? i + 1 : ''}</span></div>`).join('')}</div>
+      </section>
+      <section class="card"><h2 style="justify-content:space-between"><span><span class="kj">予算</span> Статьи и лимиты</span><button class="btn sm ghost" data-act="mBudgets">Лимиты</button></h2>
+        ${cats.length ? cats.map(c => { const v = byCat[c] || 0, lim = num(S.cfg.budgets[c]); const base = lim || Math.max(...Object.values(byCat), 1);
+          return `<div class="lim${lim && v > lim ? ' over' : ''}" style="--c:${colorOf(c)}"><div class="row"><span>${esc(c)}</span><em>${money(v)}${lim ? ' из ' + money(lim) : ''}</em></div><i><b style="width:${Math.min(100, v / base * 100)}%"></b></i></div>`; }).join('') : '<p class="empty">Трат в этом месяце нет</p>'}
+      </section>
+    </div>
+    <section class="card" style="margin-top:20px"><h2><span class="kj">帳面</span>Записи</h2>
+      <div class="tools"><input type="search" id="mQ" placeholder="Поиск по комментарию или статье" value="${esc(m.q)}">
+        <select id="mFc">${opt('', 'Все статьи', m.fc)}${[...new Set(all.map(e => e.cat))].sort().map(c => opt(c, c, m.fc)).join('')}</select></div>
+      <div id="mList">${moneyList()}</div>
+    </section>`;
+}
+function moneyList() {
+  const m = mst, [a, b] = monthBounds(m.m), q = m.q.trim().toLowerCase();
+  const l = S.expenses.filter(e => e.ts >= a && e.ts < b && (!m.fc || e.cat === m.fc) && (!q || (e.cat + ' ' + e.note).toLowerCase().includes(q))).sort((x, y) => y.ts - x.ts);
+  if (!l.length) return '<p class="empty">Записей нет</p>';
+  const g = {}; l.forEach(e => (g[dkey(e.ts)] ||= []).push(e));
+  return Object.entries(g).map(([d, es]) => {
+    const out = es.filter(e => e.kind !== 'in').reduce((t, e) => t + e.sum, 0);
+    const dt = new Date(d + 'T12:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', weekday: 'short' });
+    return `<div class="day"><span>${dt}</span><span>${out ? '−' + money(out) : ''}</span></div>` + es.map(e => `<button class="rec" style="--c:${colorOf(e.cat)}" data-act="mEdit" data-id="${e.id}">
+      <span class="dot"></span><span>${esc(e.cat)}<small>${esc(e.note || 'без комментария')} · ${WAL[e.wallet] || WAL.cash}</small></span>
+      <b class="${e.kind === 'in' ? 'in' : ''}">${e.kind === 'in' ? '+' : '−'}${money(e.sum)}</b></button>`).join('');
+  }).join('');
+}
+function drawMoney(entry) {
+  if (cur !== 'money') return;
+  if (entry) { $('#entry').innerHTML = entryForm(); if (matchMedia('(pointer:fine)').matches) $('#mText').focus(); }
+  $('#wal').innerHTML = walletsHtml(); $('#mBody').innerHTML = moneyBody();
+}
+function editEntryDlg(id) {
+  const e = S.expenses.find(x => x.id === id); if (!e) return;
+  const k = e.kind === 'in' ? 'in' : 'out';
+  openDlg(`<h3>${k === 'in' ? 'Доход' : 'Расход'}</h3>
+    <div class="fg">
+      <label>Сумма<input name="sum" inputmode="decimal" required value="${e.sum}"></label>
+      <label>Дата<input type="date" name="date" required value="${dkey(e.ts)}"></label>
+      <label>Статья<input name="cat" list="eCats" required value="${esc(e.cat)}"></label>
+      <label>Откуда<select name="wallet">${Object.entries(WAL).map(([w, l]) => opt(w, l, e.wallet || 'cash')).join('')}</select></label>
+      <label class="w">Комментарий<input name="note" value="${esc(e.note)}"></label>
+    </div>
+    <datalist id="eCats">${catsOf(k).map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+    <div class="acts"><button type="button" class="btn ghost danger" data-act="mDel" data-id="${id}">Удалить</button><span class="sp"></span>
+      <button type="button" class="btn" data-act="close">Отмена</button><button class="btn pri">Сохранить</button></div>`, fd => {
+    const sum = num(fd.get('sum')); if (sum <= 0) return toast('Укажите сумму'), false;
+    const cat = String(fd.get('cat')).trim() || e.cat, d = String(fd.get('date'));
+    if (d !== dkey(e.ts)) e.ts = new Date(d + 'T12:00').getTime() || e.ts;
+    Object.assign(e, { sum, cat, wallet: fd.get('wallet'), note: String(fd.get('note')).trim() });
+    if (!catsOf(k).includes(cat)) catsOf(k).push(cat);
+    save(); toast('Сохранено'); drawMoney();
+  });
+}
+const mActs = {
+  mKind: d => { mst.kind = d.k; mst.cat = ''; mst.pinned = false; $('#entry').innerHTML = entryForm(); $('#mText').focus(); },
+  mWal: d => { mst.wallet = d.k; $('#entry').innerHTML = entryForm(); $('#mText').focus(); },
+  mCat: d => { mst.cat = mst.cat === d.k && mst.pinned ? '' : d.k; mst.pinned = !!mst.cat; $('#mPrev').innerHTML = entryPreview(); $('#mChips').innerHTML = chipsHtml(); $('#mText').focus(); },
+  mSave,
+  mNewCat: () => openDlg(`<h3>Новая статья ${mst.kind === 'in' ? 'доходов' : 'расходов'}</h3><label>Название<input name="c" required></label>
+    <div class="acts"><span class="sp"></span><button type="button" class="btn" data-act="close">Отмена</button><button class="btn pri">Добавить</button></div>`, fd => {
+    const c = String(fd.get('c')).trim(); if (!c) return false;
+    if (!catsOf(mst.kind).includes(c)) catsOf(mst.kind).push(c);
+    mst.cat = c; mst.pinned = true; save(); $('#mChips').innerHTML = chipsHtml(); $('#mPrev').innerHTML = entryPreview();
+  }),
+  mMonth: d => { mst.m = Math.min(0, mst.m + +d.d); mst.fc = ''; $('#mBody').innerHTML = moneyBody(); },
+  mEdit: d => editEntryDlg(d.id),
+  mDel: d => {
+    const e = S.expenses.find(x => x.id === d.id); if (!e) return;
+    S.expenses = S.expenses.filter(x => x !== e); save(); $('#dlg').close(); drawMoney();
+    toast(`Удалено: ${e.cat} ${money(e.sum)}`, () => { S.expenses.push(e); save(); drawMoney(); });
+  },
+  mStart: () => openDlg(`<h3>Остаток на начало</h3><p class="hint" style="margin:-8px 0 14px">Сколько денег было до начала учёта в программе.</p>
+    <div class="fg"><label>Наличные<input name="cash" inputmode="decimal" value="${esc(S.cfg.wallets.cash)}"></label>
+      <label>Счёт / карта<input name="bank" inputmode="decimal" value="${esc(S.cfg.wallets.bank)}"></label></div>
+    <div class="acts"><span class="sp"></span><button type="button" class="btn" data-act="close">Отмена</button><button class="btn pri">Сохранить</button></div>`, fd => {
+    S.cfg.wallets = { cash: num(fd.get('cash')), bank: num(fd.get('bank')) }; save(); drawMoney();
+  }),
+  mBudgets: () => openDlg(`<h3>Лимиты на месяц</h3><p class="hint" style="margin:-8px 0 14px">Пустое поле — без лимита. При превышении полоса станет красной.</p>
+    <div class="fg">${S.cfg.expCats.map(c => `<label>${esc(c)}<input name="${esc(c)}" inputmode="decimal" value="${S.cfg.budgets[c] || ''}" placeholder="без лимита"></label>`).join('')}</div>
+    <div class="acts"><span class="sp"></span><button type="button" class="btn" data-act="close">Отмена</button><button class="btn pri">Сохранить</button></div>`, fd => {
+    const b = {}; for (const [c, v] of fd) if (num(v) > 0) b[c] = num(v);
+    S.cfg.budgets = b; save(); drawMoney();
+  })
+};
 
 // ───────────── журнал ─────────────
 function opRow(o) {
   const [label, k] = OPS[o.type];
   const desc = o.type === 'sale' ? `Чек №${o.no} · ${PAY[o.pay] || ''}${o.disc ? ' · скидка ' + o.disc + '%' : ''}`
-    : o.type === 'in' ? (o.supplier || 'Без поставщика') : o.type === 'adjust' ? o.reason : `${o.items.length} товаров`;
+    : o.type === 'in' ? (o.supplier || 'Без поставщика') + (o.paid ? ' · ' + WAL[o.paid] : ' · в долг') : o.type === 'adjust' ? o.reason : `${o.items.length} товаров`;
   const lines = o.items.map(i => o.type === 'price'
     ? `<li><span>${esc(i.name)}</span><span>${money(i.old)} → ${money(i.new)}</span></li>`
     : `<li><span>${esc(i.name)}</span><span>${qtyF(i.qty)} × ${money(i.price ?? i.cost)}</span></li>`).join('');
@@ -537,7 +754,7 @@ async function importJson(file) {
     const d = JSON.parse(await file.text());
     if (!Array.isArray(d.products) || !Array.isArray(d.ops) || !d.cfg) throw 0;
     if (!await ask(`Заменить текущие данные копией? Товаров в копии: ${d.products.length}.`, 'Заменить')) return;
-    S = { ...blank(), ...d, cfg: { ...blank().cfg, ...d.cfg } }; save(); toast('Копия загружена'); render();
+    S = migrate({ ...blank(), ...d }); save(); toast('Копия загружена'); render();
   } catch (e) { toast('Это не файл копии Куры'); }
 }
 
@@ -552,13 +769,15 @@ function ask(text, ok = 'Да') {
     d.addEventListener('close', () => res(d.returnValue === 'ok'), { once: true });
   });
 }
-function toast(t) {
+function toast(t, undo) {
   const el = document.createElement('div'); el.textContent = t; $('#toast').append(el);
-  setTimeout(() => el.remove(), 3200);
+  if (undo) { const b = document.createElement('button'); b.textContent = 'Отменить'; b.onclick = () => { el.remove(); undo(); }; el.append(b); }
+  setTimeout(() => el.remove(), undo ? 6000 : 3200);
 }
 
 // ───────────── действия по клику ─────────────
 const A = {
+  ...mActs,
   add: d => addToCart(d.id),
   dec: d => { const c = st.pos.cart.find(c => c.pid === d.id); if (!c) return; c.qty--; if (c.qty <= 0) st.pos.cart = st.pos.cart.filter(x => x !== c); drawCart(); },
   clearCart: () => { st.pos.cart = []; st.pos.disc = 0; drawCart(); },
@@ -583,7 +802,6 @@ const A = {
   period: d => { st.fin.k = d.k; render(); },
   jType: d => { st.jr.type = d.k; render(); },
   voidOp: d => voidOp(d.id),
-  delExp: async d => { if (!await ask('Удалить расход?', 'Удалить')) return; S.expenses = S.expenses.filter(e => e.id !== d.id); save(); render(); },
   export: exportJson,
   copyJson: async () => { try { await navigator.clipboard.writeText(json()); toast('JSON скопирован'); } catch (e) { toast('Не удалось скопировать'); } },
   clearDemo: async () => { if (!await ask('Убрать все демо-товары, продажи и расходы? Настройки останутся.', 'Убрать')) return; const cfg = S.cfg; S = blank(); S.cfg = cfg; save(); render(); },
@@ -606,6 +824,11 @@ const I = {
   stLow: el => { st.stock.low = el.checked; $('#stTable').innerHTML = stockTable(); },
   rcSup: el => { st.rc.supplier = el.value; },
   rcUpd: el => { st.rc.upd = el.checked; },
+  rcPaid: el => { st.rc.paid = el.value; },
+  mText: onEntryInput,
+  mDate: el => { mst.date = el.value || dkey(Date.now()); $('#mPrev').innerHTML = entryPreview(); },
+  mQ: el => { mst.q = el.value; $('#mList').innerHTML = moneyList(); },
+  mFc: el => { mst.fc = el.value; $('#mList').innerHTML = moneyList(); },
   rcMk: el => { st.rc.mk = el.value; },
   prCat: el => { st.pr.cat = el.value; $('#prTable').innerHTML = priceTable(); },
   prMode: el => { st.pr.mode = el.value; st.pr.val = el.value === 'markup' ? S.cfg.markup : 0; $('#prVal').value = st.pr.val; $('#prTable').innerHTML = priceTable(); },
@@ -618,10 +841,11 @@ const I = {
   cfMk: el => cfgSet('markup', num(el.value)),
   cfRound: el => cfgSet('round', num(el.value)),
   cfNeg: el => cfgSet('neg', el.checked),
-  cfExp: el => cfgSet('expCats', el.value.split(',').map(s => s.trim()).filter(Boolean))
+  cfExp: el => cfgSet('expCats', el.value.split(',').map(s => s.trim()).filter(Boolean)),
+  cfIn: el => cfgSet('inCats', el.value.split(',').map(s => s.trim()).filter(Boolean))
 };
 // поля, которые перерисовывают экран или сохраняют, слушаем по change; поиск и проценты — по input
-const LIVE = new Set(['posQ', 'disc', 'stQ', 'rcSup', 'rcMk', 'prVal']);
+const LIVE = new Set(['posQ', 'disc', 'stQ', 'rcSup', 'rcMk', 'prVal', 'mText', 'mQ']);
 document.addEventListener('input', e => {
   const el = e.target;
   if (el.closest('#dlgF') && (el.name === 'cost' || el.name === 'price')) return mkHint();
@@ -644,17 +868,8 @@ document.addEventListener('change', e => {
   }
   if (I[el.id] && !LIVE.has(el.id)) I[el.id](el);
 });
-document.addEventListener('submit', e => {
-  if (e.target.id !== 'expF') return;
-  e.preventDefault();
-  const d = Object.fromEntries(new FormData(e.target)), sum = num(d.sum);
-  if (sum <= 0) return toast('Укажите сумму');
-  const ts = new Date(d.date + 'T12:00').getTime();
-  S.expenses.push({ id: uid(), ts: isFinite(ts) ? ts : Date.now(), cat: d.cat.trim(), sum, note: d.note.trim() });
-  if (d.cat.trim() && !S.cfg.expCats.includes(d.cat.trim())) S.cfg.expCats.push(d.cat.trim());
-  save(); toast(`Расход ${money(sum)} записан`); render();
-});
 document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.id === 'mText') { e.preventDefault(); return mSave(); }
   if (e.key === 'Enter' && e.target.id === 'posQ') {
     e.preventDefault();
     const q = e.target.value.trim(); if (!q) return;
@@ -663,7 +878,7 @@ document.addEventListener('keydown', e => {
     if (!p) return toast(l.length ? 'Уточните поиск: найдено ' + l.length : 'Не найдено: ' + q);
     addToCart(p.id); st.pos.q = ''; e.target.value = ''; drawTiles();
   }
-  if (e.altKey && /^[1-8]$/.test(e.key)) { e.preventDefault(); location.hash = Object.keys(V)[+e.key - 1]; }
+  if (e.altKey && /^[1-9]$/.test(e.key)) { e.preventDefault(); location.hash = Object.keys(V)[+e.key - 1]; }
 });
 
 // подписи ячеек для мобильных таблиц
@@ -679,7 +894,7 @@ let cur = '';
 function render() {
   const v = V[cur];
   $('#title').textContent = v.t; $('#sub').textContent = v.sub;
-  $('#demo').hidden = !S.demo; $('#shopName').textContent = S.cfg.shop;
+  $('#shopName').textContent = S.cfg.shop;
   $('#view').innerHTML = v.r(); v.after?.();
 }
 function go() {
