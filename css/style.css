@@ -28,7 +28,7 @@ body{
     radial-gradient(circle at 70% 80%,light-dark(#8a6a3a10,#ffffff06) 0 1px,transparent 1.5px);
   background-size:9px 13px,17px 11px;
 }
-h1,h2,h3{font-family:var(--serif);font-weight:700;margin:0}
+h1,h2,h3{font-family:var(--serif);font-weight:700;margin:0;user-select:none;}
 button,input,select,textarea{font:inherit;color:inherit}
 a{color:var(--ai)}
 :focus-visible{outline:2px solid var(--shu);outline-offset:2px}
