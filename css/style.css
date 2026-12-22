@@ -260,3 +260,21 @@ dialog h3{font-size:24px;margin-bottom:16px}
 #toast button{pointer-events:auto;min-height:34px;padding:0 12px;border:1px solid currentColor;border-radius:3px;background:transparent;color:inherit;cursor:pointer;font:inherit}
 @media(max-width:900px){.mny{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.entry .big{flex-direction:column}.entry .big .btn{width:100%}}
+
+/* ── вход ── */
+.auth{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:16px;overflow:auto;
+  background:var(--side) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='24' viewBox='0 0 48 24'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='.07'%3E%3Cpath d='M0 24a24 24 0 0 1 48 0M8 24a16 16 0 0 1 32 0M16 24a8 8 0 0 1 16 0M-24 12a24 24 0 0 1 48 0M-16 12a16 16 0 0 1 32 0M24 12a24 24 0 0 1 48 0M32 12a16 16 0 0 1 32 0'/%3E%3C/g%3E%3C/svg%3E")}
+.auth[hidden]{display:none}
+.auth::before{content:"";position:fixed;width:min(46vw,420px);aspect-ratio:1;border-radius:50%;background:#c8402f;right:6vw;top:8vh;opacity:.9}
+.authbox{position:relative;display:grid;gap:14px;width:min(420px,100%);padding:28px;background:var(--card);border:1px solid var(--line);border-top:5px solid var(--shu);border-radius:6px;box-shadow:0 24px 60px #0006}
+.authhead{display:flex;gap:14px;align-items:center;margin-bottom:4px}
+.authhead h1{font-size:36px;line-height:1}
+.authhead .sub{margin:4px 0 0}
+.authbox .seg{display:grid;grid-template-columns:1fr 1fr}
+.authbox label[hidden]{display:none}
+.err{margin:0;min-height:1.4em;color:var(--shu);font-size:15px}
+.linkbtn{justify-self:center;background:none;border:0;color:var(--ai);text-decoration:underline;cursor:pointer;min-height:44px;font-size:15px}
+.chip.sync{border-color:var(--ok);color:var(--ok)}
+.chip.sync.busy{border-color:var(--gold);color:var(--gold)}
+.chip.sync.bad{border-color:var(--shu);color:var(--shu)}
+.acct{font-size:15px}

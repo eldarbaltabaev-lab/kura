@@ -61,11 +61,10 @@ function migrate(d) {
   if (!d.cfg.v2) { c.expCats = [...new Set([...(d.cfg.expCats || []), ...DEF().expCats])]; c.v2 = true; }
   d.cfg = c; return d;
 }
-const blank = () => { const s = seed(); return { ...s, demo: false, seq: 0, products: [], ops: [], expenses: [] }; };
+const blank = () => ({ v: 1, demo: false, seq: 0, products: [], ops: [], expenses: [], cfg: DEF() });
 
-let S = Store.load();
+let S = null; // состояние приходит из store.js через Kura.start()
 const save = () => { if (!Store.save(S)) toast('Не удалось сохранить: память браузера недоступна'); };
-if (!S) { S = seed(); Store.save(S); } else migrate(S);
 const money = n => (r2(n) || 0).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + '\u00a0' + S.cfg.currency;
 const qtyF = n => (r2(n) || 0).toLocaleString('ru-RU');
 const P = id => S.products.find(p => p.id === id);
@@ -294,8 +293,11 @@ const V = {
           </div>
           <p class="hint" style="margin-top:14px">Товаров: ${S.products.length} · операций: ${S.ops.length} · расходов: ${S.expenses.length}</p>
         </section>
-        <section class="card"><h2><span class="kj">雲</span>Облако Firebase (позже)</h2>
-          <p class="hint">Код работает с данными только через <code>js/store.js</code>. Чтобы хранить данные в Firestore и открывать учёт с телефона: создать проект Firebase, подключить SDK в index.html и заменить в store.js функции <code>load</code> и <code>save</code> на чтение и запись документа <code>shops/main</code>. Остальное менять не нужно.</p>
+        <section class="card"><h2><span class="kj">雲</span>${Store.mode === 'cloud' ? 'Аккаунт и облако' : 'Облако Firebase'}</h2>
+          ${Store.mode === 'cloud' ? `<p class="acct">Вы вошли как <b>${esc(Store.user?.email)}</b>.</p>
+          <p class="hint">Данные хранятся в Firebase и доступны с любого устройства после входа. Без интернета всё работает и сохранится в облако, когда появится сеть.</p>
+          <div class="acts"><button class="btn ghost" data-act="resetPw">Сменить пароль (письмо)</button><button class="btn ghost danger" data-act="logout">Выйти</button></div>`
+          : `<p class="hint">Сейчас данные только в этом браузере. Чтобы включить вход и облако, впишите настройки проекта в <code>js/firebase-config.js</code> (инструкция в README). При первом входе Кура предложит перенести туда текущие данные.</p>`}
         </section>
       </div>`;
     }
@@ -803,6 +805,8 @@ const A = {
   jType: d => { st.jr.type = d.k; render(); },
   voidOp: d => voidOp(d.id),
   export: exportJson,
+  logout: async () => { if (await ask('Выйти из аккаунта на этом устройстве? Данные останутся в облаке.', 'Выйти')) Store.signOut(); },
+  resetPw: async () => { try { await Store.resetPassword(Store.user.email); toast('Письмо для смены пароля отправлено на ' + Store.user.email); } catch (e) { toast('Не удалось отправить письмо'); } },
   copyJson: async () => { try { await navigator.clipboard.writeText(json()); toast('JSON скопирован'); } catch (e) { toast('Не удалось скопировать'); } },
   clearDemo: async () => { if (!await ask('Убрать все демо-товары, продажи и расходы? Настройки останутся.', 'Убрать')) return; const cfg = S.cfg; S = blank(); S.cfg = cfg; save(); render(); },
   wipe: async () => { if (!await ask('Стереть все данные без возможности восстановления? Сначала скачайте копию.', 'Стереть')) return; S = blank(); save(); render(); }
@@ -898,6 +902,7 @@ function render() {
   $('#view').innerHTML = v.r(); v.after?.();
 }
 function go() {
+  if (!S) return;
   const h = location.hash.slice(1); cur = V[h] ? h : 'dashboard';
   $$('.nav a').forEach(a => a.hash === '#' + cur ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   document.title = V[cur].t + ' — Кура';
@@ -905,6 +910,26 @@ function go() {
 }
 $('#today').textContent = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
 addEventListener('hashchange', go);
-addEventListener('storage', e => { if (e.key === Store.key) { S = Store.load() || S; render(); } }); // вторая вкладка
-go();
+addEventListener('storage', e => { // вторая вкладка без облака
+  if (S && Store.mode === 'local' && e.key === Store.key) try { S = migrate(JSON.parse(e.newValue)); render(); } catch (x) {}
+});
+// изменения с другого устройства: перерисовать, но не мешать, пока вы что-то вводите
+let remoteDirty = false;
+const safeRender = () => {
+  const a = document.activeElement;
+  if ($('#dlg').open || $('#ask').open || (a && a.matches('input,textarea,select') && a.closest('#view'))) return remoteDirty = true;
+  remoteDirty = false; render();
+};
+document.addEventListener('focusout', () => setTimeout(() => remoteDirty && safeRender(), 0));
+$('#dlg').addEventListener('close', () => remoteDirty && setTimeout(safeRender, 0));
+// store.js вызывает Kura.start(данные), когда данные загружены (из облака после входа или из браузера)
+window.Kura = {
+  blank, ask, state: () => S,
+  start(state) {
+    S = migrate(state || seed());
+    if (!state) save();
+    Store.onRemote = safeRender; Store.onError = t => toast(t);
+    go();
+  }
+};
 }

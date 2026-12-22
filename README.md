@@ -1,12 +1,34 @@
 # Кура — учёт лавки
 
-Склад, касса, приход, цены, доходы и расходы. Работает без сервера: откройте `index.html` в браузере
-(Chrome/Edge/Firefox). Данные хранятся в localStorage этого браузера — делайте копию в «Настройках».
+Склад, касса, кошелёк, приход, цены, доходы и расходы. Два режима:
+- **облако** — вход и регистрация по email, данные в Firebase (Firestore), доступны с любого устройства,
+  работают без интернета и синхронизируются, когда сеть появится;
+- **без облака** — пока `js/firebase-config.js` не заполнен, данные хранятся только в этом браузере.
+
+## Подключение Firebase
+1. **Authentication → Sign-in method → Email/Password → Enable.**
+2. **Firestore Database → Create database** (регион, например `europe-west`), затем вкладка **Rules** —
+   вставить содержимое `firestore.rules` и нажать **Publish**. Правило: каждый видит только свои данные `users/{uid}`.
+3. **Project settings → General → Your apps → Web app (</>)** — зарегистрировать приложение и скопировать `firebaseConfig`
+   в `js/firebase-config.js`. Эти значения не секретные: защищают данные правила из п. 2.
+4. **Authentication → Settings → Authorized domains** — добавить адрес, где открыт сайт
+   (например `eldarbaltabaev-lab.github.io`; `localhost` там уже есть).
+5. Сайт нужно открывать по адресу `http(s)://`, а не файлом: GitHub Pages, Firebase Hosting
+   или локально `python3 -m http.server` → `http://localhost:8000`.
+
+При первом входе Кура предложит перенести в облако данные, которые уже есть в этом браузере.
+Как устроено: `users/{uid}` — настройки, `users/{uid}/products|ops|expenses/{id}` — записи.
+`store.js` при каждом сохранении отправляет только изменённые записи и слушает изменения с других устройств.
+
+Проверка на эмуляторе: `firebase emulators:start --only auth,firestore --project demo-kura`
+и открыть `http://localhost:8000/index.html?emu=1`.
 
 ## Файлы
 - `index.html` — каркас: боковое меню, шапка, диалоги.
 - `css/style.css` — стиль «винтажная Япония» (васи, тушь, киноварь, сэйгаиха), светлая и тёмная тема, мобильная вёрстка.
-- `js/store.js` — хранилище. Для Firebase заменить здесь `load`/`save`.
+- `js/store.js` — хранилище: вход, облако Firebase или localStorage.
+- `js/firebase-config.js` — настройки проекта Firebase.
+- `firestore.rules` — правила доступа к Firestore.
 - `js/app.js` — экраны и логика.
 
 ## Экраны
@@ -24,7 +46,7 @@
 
 Горячие клавиши: `Alt+1…9` — экраны.
 
-## Модель данных (`kura.v1` в localStorage)
+## Модель данных (облако: Firestore; без облака: `kura.v1` в localStorage)
 - `products[]`: `id, name, sku, barcode, cat, unit, cost, price, qty, min`
 - `ops[]`: `type` = `sale | in | adjust | price`, `ts`, `items[]`, `total`, `void`
 - `expenses[]`: `id, ts, cat, sum, note, wallet (cash|bank), kind (out|in)`
@@ -33,4 +55,4 @@
 Старые сохранения дополняются новыми полями при загрузке (`migrate`).
 
 ## Версии файлов
-После правок поднимайте `?v=N` у css/js в `index.html`, иначе браузер может взять старый код из кэша и показать пустую страницу.
+После правок поднимайте `?v=N` у css/js в `index.html` и у импорта `firebase-config.js` в `store.js`, иначе браузер может взять старый код из кэша и показать пустую страницу.

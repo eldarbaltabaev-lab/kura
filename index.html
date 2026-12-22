@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Кура — учёт лавки</title>
-<meta name="claude:search" content="Учёт магазина в браузере: склад, касса, кошелёк для записи трат одной строкой с лимитами по статьям, приход товара, переоценка, доходы и расходы, отчёты о прибыли. Оформлен в стиле винтажной Японии: бумага васи, тушь, киноварная печать и узор волн сэйгаиха. Похож на кассовые и складские программы для малого бизнеса.">
+<meta name="claude:search" content="Учёт магазина в браузере: склад, касса, кошелёк для записи трат одной строкой с лимитами по статьям, приход товара, переоценка, доходы и расходы, отчёты о прибыли. Оформлен в стиле винтажной Японии: бумага васи, тушь, киноварная печать и узор волн сэйгаиха. Вход и регистрация по email, данные в облаке Firebase. Похож на кассовые и складские программы для малого бизнеса.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Noto+Serif+JP:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=3">
+<link rel="stylesheet" href="css/style.css?v=4">
 </head>
 <body>
 <div class="app">
@@ -42,12 +42,27 @@
         <p id="sub" class="sub"></p>
       </div>
       <div class="meta">
+        <span id="sync" class="chip sync" hidden></span>
         <span id="demo" hidden></span><!-- нужен старым версиям app.js из кэша -->
         <span id="today"></span>
       </div>
     </header>
     <div id="view"></div>
   </main>
+</div>
+
+<div id="auth" class="auth" hidden>
+  <form id="authF" class="authbox" novalidate>
+    <div class="authhead"><span class="seal">蔵</span><div><h1>Кура</h1><p class="sub">учёт лавки</p></div></div>
+    <div class="seg" id="authTabs"><button type="button" data-mode="in" aria-pressed="true">Вход</button><button type="button" data-mode="up" aria-pressed="false">Регистрация</button></div>
+    <label id="shopL" hidden>Название магазина<input id="aShop" autocomplete="organization" placeholder="Моя лавка"></label>
+    <label>Email<input id="aEmail" type="email" autocomplete="username" inputmode="email" required></label>
+    <label>Пароль<input id="aPass" type="password" autocomplete="current-password" required></label>
+    <label id="pass2L" hidden>Повторите пароль<input id="aPass2" type="password" autocomplete="new-password"></label>
+    <p id="aErr" class="err" role="alert"></p>
+    <button class="btn pri go" id="aGo">Войти</button>
+    <button type="button" class="linkbtn" id="aReset">Забыли пароль?</button>
+  </form>
 </div>
 
 <dialog id="dlg"><form id="dlgF" method="dialog"></form></dialog>
@@ -65,7 +80,7 @@ addEventListener('error', e => {
   v.querySelector('.hint').textContent = 'Ошибка: ' + (e.message || e.error);
 });
 </script>
-<script src="js/store.js?v=3"></script>
-<script src="js/app.js?v=3"></script>
+<script src="js/app.js?v=4"></script>
+<script type="module" src="js/store.js?v=4"></script>
 </body>
 </html>
