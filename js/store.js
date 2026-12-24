@@ -4,7 +4,7 @@
            Работает офлайн, изменения уходят в облако при появлении сети и приходят с других устройств.
    local — настроек нет: всё в localStorage этого браузера.
    app.js о Firebase не знает: он вызывает Store.save(S), а мы сами находим, какие записи изменились. */
-import { firebaseConfig } from './firebase-config.js?v=4';
+import { firebaseConfig } from './firebase-config.js?v=5';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const LKEY = 'kura.v1';
