@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Кура — учёт лавки</title>
-<meta name="claude:search" content="Учёт магазина в браузере: склад, касса, кошелёк для записи трат одной строкой с лимитами по статьям, приход товара, переоценка, доходы и расходы, отчёты о прибыли. Оформлен в стиле винтажной Японии: бумага васи, тушь, киноварная печать и узор волн сэйгаиха. Вход и регистрация по email, данные в облаке Firebase. Похож на кассовые и складские программы для малого бизнеса.">
+<title>Store — учёт магазина</title>
+<meta name="claude:search" content="Store — учёт магазина в браузере: склад с фото товаров и иконками категорий, касса, кошелёк для записи трат одной строкой с лимитами по статьям, приход товара, переоценка, доходы и расходы, отчёты о прибыли. Оформлен в стиле винтажной Японии: бумага васи, тушь, киноварная печать и узор волн сэйгаиха. Вход и регистрация по email, данные в облаке Firebase. Похож на кассовые и складские программы для малого бизнеса.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Noto+Serif+JP:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=5">
+<link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body>
 <div class="app">
   <aside class="side">
     <a class="brand" href="#dashboard">
-      <span class="seal">蔵</span>
-      <span><b>Кура</b><small id="shopName">учёт лавки</small></span>
+      <span class="seal">店</span>
+      <span><b>Store</b><small id="shopName">учёт магазина</small></span>
     </a>
     <nav class="nav">
       <a href="#dashboard"><i>帳</i>Сводка</a>
@@ -53,7 +53,7 @@
 
 <div id="auth" class="auth" hidden>
   <form id="authF" class="authbox" novalidate>
-    <div class="authhead"><span class="seal">蔵</span><div><h1>Кура</h1><p class="sub">учёт лавки</p></div></div>
+    <div class="authhead"><span class="seal">店</span><div><h1>Store</h1><p class="sub">учёт магазина</p></div></div>
     <div class="seg" id="authTabs"><button type="button" data-mode="in" aria-pressed="true">Вход</button><button type="button" data-mode="up" aria-pressed="false">Регистрация</button></div>
     <label id="shopL" hidden>Название магазина<input id="aShop" autocomplete="organization" placeholder="Моя лавка"></label>
     <label>Email<input id="aEmail" type="email" autocomplete="username" inputmode="email" required></label>
@@ -80,7 +80,8 @@ addEventListener('error', e => {
   v.querySelector('.hint').textContent = 'Ошибка: ' + (e.message || e.error);
 });
 </script>
-<script src="js/app.js?v=5"></script>
-<script type="module" src="js/store.js?v=5"></script>
+<script src="js/icons.js?v=6"></script>
+<script src="js/app.js?v=6"></script>
+<script type="module" src="js/store.js?v=6"></script>
 </body>
 </html>

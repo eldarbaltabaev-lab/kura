@@ -1,4 +1,4 @@
-/* Кура — винтажная Япония: бумага васи, тушь, киноварь, индиго */
+/* Store — винтажная Япония: бумага васи, тушь, киноварь, индиго */
 :root{
   color-scheme:light dark;
   --bg:light-dark(#f1e7d2,#15130e);
@@ -278,3 +278,32 @@ dialog h3{font-size:24px;margin-bottom:16px}
 .chip.sync.busy{border-color:var(--gold);color:var(--gold)}
 .chip.sync.bad{border-color:var(--shu);color:var(--shu)}
 .acct{font-size:15px}
+
+/* ── фото товаров и иконки категорий ── */
+.ic{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.ph{position:relative;display:grid;place-items:center;flex:none;overflow:hidden;color:var(--c);border-radius:var(--r);
+  background:color-mix(in srgb,var(--c) 12%,var(--card));border:1px solid color-mix(in srgb,var(--c) 30%,var(--line))}
+.ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ph .ic{width:42%;height:42%;stroke-width:1.3}
+.ph.xs{width:36px;height:36px}.ph.xs .ic{width:22px;height:22px;stroke-width:1.5}
+.ph.sm{width:44px;height:44px}
+.ph.md{width:56px;height:56px}
+.ph.big{width:132px;height:132px}
+.pn{display:flex;align-items:center;gap:12px}
+.ct{display:inline-flex;align-items:center;gap:6px;color:var(--c)}
+.ct .ic{width:18px;height:18px}
+.tile{padding:0;overflow:hidden;gap:0;min-height:0}
+.tile>.ph{width:100%;aspect-ratio:4/3;border:0;border-bottom:1px solid var(--line);border-radius:0}
+.tile .tb{display:flex;flex-direction:column;gap:6px;padding:12px 14px;flex:1}
+.cchip .ic{width:18px;height:18px;color:var(--c)}
+.cchip[aria-pressed=true] .ic{color:#fff8ee}
+.phrow{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-bottom:16px}
+.phrow .acts{flex:1 1 200px}
+.w100{flex-basis:100%;margin:0}
+.icgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;max-height:60vh;overflow:auto;padding:2px}
+.icitem{display:grid;justify-items:center;gap:6px;padding:10px 6px;border:1px solid var(--line);border-radius:var(--r);background:transparent;cursor:pointer;font-size:13px;color:var(--ink);text-align:center}
+.icitem:hover{border-color:var(--c,var(--ink))}
+.icitem>.ic{width:34px;height:34px;color:var(--c);stroke-width:1.4}
+.icitem.on{border:2px solid var(--c);background:color-mix(in srgb,var(--c) 12%,transparent)}
+dialog{max-height:calc(100vh - 32px);overflow:auto}
+@media(max-width:600px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tile b{font-size:17px}}

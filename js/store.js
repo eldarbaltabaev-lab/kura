@@ -1,14 +1,14 @@
-/* Хранилище Куры. Два режима:
+/* Хранилище Store. Два режима:
    cloud — есть настройки в firebase-config.js: вход по email, данные в Firestore
-           users/{uid} (настройки) и users/{uid}/products|ops|expenses/{id}.
+           users/{uid} (настройки) и users/{uid}/products|ops|expenses|photos/{id} (photos — фото товаров, id = id товара).
            Работает офлайн, изменения уходят в облако при появлении сети и приходят с других устройств.
    local — настроек нет: всё в localStorage этого браузера.
    app.js о Firebase не знает: он вызывает Store.save(S), а мы сами находим, какие записи изменились. */
-import { firebaseConfig } from './firebase-config.js?v=5';
+import { firebaseConfig } from './firebase-config.js?v=6';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const LKEY = 'kura.v1';
-const COLS = ['products', 'ops', 'expenses'];
+const COLS = ['products', 'ops', 'expenses', 'photos'];
 const $ = s => document.querySelector(s);
 
 // строка объекта без зависимости от порядка ключей — чтобы понять, изменилась ли запись
@@ -133,7 +133,7 @@ async function loadUser(F, base) {
     else { state = window.Kura.blank(); if (newShop) state.cfg.shop = newShop; }
     return { state, fresh: true };
   }
-  const state = { ...meta.data(), products: [], ops: [], expenses: [] };
+  const state = { ...meta.data(), ...Object.fromEntries(COLS.map(c => [c, []])) };
   last.set('meta', stable(meta.data()));
   parts.forEach((snap, i) => snap.forEach(d => { state[COLS[i]].push(d.data()); last.set(COLS[i] + '/' + d.id, stable(d.data())); }));
   state.ops.sort((a, b) => a.ts - b.ts);

@@ -1,4 +1,4 @@
-/* Кура — учёт лавки. Без сервера: данные в localStorage (см. store.js). */
+/* Store — учёт магазина. Данные: облако Firebase или localStorage (см. store.js). Иконки: icons.js. */
 {
 // ───────────── утилиты ─────────────
 const $ = (s, r = document) => r.querySelector(s);
@@ -45,7 +45,7 @@ function seed() {
     .map(([cat, sum, d]) => ({ id: uid() + cat, ts: now - d * DAY, cat, sum, note: '', wallet: 'bank', kind: 'out' }));
   ops.sort((a, b) => a.ts - b.ts);
   return {
-    v: 1, demo: true, seq, products, ops, expenses,
+    v: 1, demo: true, seq, products, ops, expenses, photos: [],
     cfg: { ...DEF(), shop: 'Лавка «Сакура»', budgets: { Аренда: 180000, Упаковка: 15000, Реклама: 25000 }, wallets: { cash: 50000, bank: 200000 } }
   };
 }
@@ -54,14 +54,14 @@ const DEF = () => ({
   shop: 'Моя лавка', currency: '₸', markup: 80, round: 10, neg: false, v2: true,
   expCats: ['Аренда', 'Зарплата', 'Закуп', 'Коммунальные', 'Упаковка', 'Транспорт', 'Реклама', 'Налоги', 'Хозтовары', 'Еда', 'Прочее'],
   inCats: ['Вложение', 'Возврат', 'Прочий доход'],
-  budgets: {}, wallets: { cash: 0, bank: 0 }, learn: {}
+  budgets: {}, wallets: { cash: 0, bank: 0 }, learn: {}, catIcons: {}
 });
 function migrate(d) {
   const c = { ...DEF(), ...d.cfg };
   if (!d.cfg.v2) { c.expCats = [...new Set([...(d.cfg.expCats || []), ...DEF().expCats])]; c.v2 = true; }
-  d.cfg = c; return d;
+  d.cfg = c; d.photos = Array.isArray(d.photos) ? d.photos : []; return d;
 }
-const blank = () => ({ v: 1, demo: false, seq: 0, products: [], ops: [], expenses: [], cfg: DEF() });
+const blank = () => ({ v: 1, demo: false, seq: 0, products: [], ops: [], expenses: [], photos: [], cfg: DEF() });
 
 let S = null; // состояние приходит из store.js через Kura.start()
 const save = () => { if (!Store.save(S)) toast('Не удалось сохранить: память браузера недоступна'); };
@@ -72,6 +72,23 @@ const markup = (price, cost) => cost > 0 ? Math.round((price - cost) / cost * 10
 const roundP = x => { const r = num(S.cfg.round) || 1; return Math.max(r, Math.round(x / r) * r); };
 const cats = () => [...new Set(S.products.map(p => p.cat).filter(Boolean))].sort();
 const live = () => S.ops.filter(o => !o.void);
+// иконка категории и фото товара (фото — квадрат 480 px в JPEG, хранится в S.photos: { id: id товара, data })
+const catIco = (c, cls) => ico(iconKey(c, S.cfg.catIcons), cls);
+const PHOTO_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const photoOf = id => { const d = S.photos.find(x => x.id === id)?.data; return d && PHOTO_RE.test(d) ? d : ''; };
+const phBox = (cat, data, cls = '') => `<span class="ph ${cls}" style="--c:${colorOf(cat || '—')}">${data ? `<img src="${data}" alt="" loading="lazy">` : catIco(cat)}</span>`;
+const thumb = (p, cls) => phBox(p.cat, photoOf(p.id), cls);
+function setPhoto(id, data) { S.photos = S.photos.filter(x => x.id !== id); if (data) S.photos.push({ id, data }); }
+async function makePhoto(file) { // обрезка по центру до квадрата и сжатие
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const w = img.naturalWidth, h = img.naturalHeight, m = Math.min(w, h), n = Math.min(480, m);
+    const c = document.createElement('canvas'); c.width = c.height = n;
+    c.getContext('2d').drawImage(img, (w - m) / 2, (h - m) / 2, m, m, 0, 0, n, n);
+    return c.toDataURL('image/jpeg', 0.74);
+  } finally { URL.revokeObjectURL(url); }
+}
 const opt = (v, label, sel) => `<option value="${esc(v)}"${String(v) === String(sel) ? ' selected' : ''}>${esc(label)}</option>`;
 const PAY = { cash: 'Наличные', card: 'Карта', transfer: 'Перевод' };
 const OPS = { sale: ['Продажа', '売'], in: ['Приход', '入'], adjust: ['Корректировка', '調'], price: ['Переоценка', '価'] };
@@ -154,7 +171,7 @@ const V = {
           <div class="cols">${days.map(([s, v]) => `<div class="col" title="${dkey(s)}: ${money(v)}"><b style="height:${v / mx * 100}%"></b><span>${new Date(s).getDate()}</span></div>`).join('')}</div>
         </section>
         <section class="card"><h2><span class="kj">不足</span>Заканчивается · ${low.length}</h2>
-          ${low.length ? `<ul class="list">${low.slice(0, 7).map(p => `<li><span>${esc(p.name)}<br><small>осталось ${qtyF(p.qty)} ${esc(p.unit)} · минимум ${qtyF(p.min)}</small></span><button class="btn sm ghost" data-act="toReceipt" data-id="${p.id}">Приход</button></li>`).join('')}</ul>` : '<p class="empty">Всего хватает</p>'}
+          ${low.length ? `<ul class="list">${low.slice(0, 7).map(p => `<li><span class="pn">${thumb(p, 'sm')}<span>${esc(p.name)}<br><small>осталось ${qtyF(p.qty)} ${esc(p.unit)} · минимум ${qtyF(p.min)}</small></span></span><button class="btn sm ghost" data-act="toReceipt" data-id="${p.id}">Приход</button></li>`).join('')}</ul>` : '<p class="empty">Всего хватает</p>'}
         </section>
         <section class="card"><h2><span class="kj">人気</span>Хиты месяца</h2>${bars(top)}</section>
         <section class="card"><h2><span class="kj">記録</span>Последние операции</h2>
@@ -172,8 +189,8 @@ const V = {
         <section>
           <div class="tools">
             <input id="posQ" type="search" placeholder="Название, артикул или штрихкод" value="${esc(p.q)}" autocomplete="off">
-            <select id="posCat">${opt('', 'Все категории', p.cat)}${cats().map(c => opt(c, c, p.cat)).join('')}</select>
           </div>
+          <div class="chips" id="posCats" style="margin:0 0 16px">${posCatChips()}</div>
           <div class="tiles" id="tiles">${posTiles()}</div>
         </section>
         <aside class="card cart" id="cart">${posCart()}</aside>
@@ -203,6 +220,7 @@ const V = {
           <select id="stCat">${opt('', 'Все категории', s.cat)}${cats().map(c => opt(c, c, s.cat)).join('')}</select>
           <label class="chk"><input type="checkbox" id="stLow" ${s.low ? 'checked' : ''}>Только заканчивающиеся</label>
           <span class="sp"></span>
+          <button class="btn ghost" data-act="icons">Иконки категорий</button>
           <button class="btn pri" data-act="newProd">+ Товар</button>
         </div>
         <section class="card" id="stTable">${stockTable()}</section>`;
@@ -278,6 +296,7 @@ const V = {
             <label class="chk"><input type="checkbox" id="cfNeg" ${c.neg ? 'checked' : ''}>Продавать в минус</label>
             <label class="w">Статьи расходов (через запятую)<input id="cfExp" value="${esc(c.expCats.join(', '))}"></label>
             <label class="w">Статьи доходов (через запятую)<input id="cfIn" value="${esc(c.inCats.join(', '))}"></label>
+            <div class="w"><button type="button" class="btn ghost" data-act="icons">Иконки категорий</button></div>
           </div>
         </section>
         <section class="card"><h2><span class="kj">保存</span>Данные</h2>
@@ -297,7 +316,7 @@ const V = {
           ${Store.mode === 'cloud' ? `<p class="acct">Вы вошли как <b>${esc(Store.user?.email)}</b>.</p>
           <p class="hint">Данные хранятся в Firebase и доступны с любого устройства после входа. Без интернета всё работает и сохранится в облако, когда появится сеть.</p>
           <div class="acts"><button class="btn ghost" data-act="resetPw">Сменить пароль (письмо)</button><button class="btn ghost danger" data-act="logout">Выйти</button></div>`
-          : `<p class="hint">Сейчас данные только в этом браузере. Чтобы включить вход и облако, впишите настройки проекта в <code>js/firebase-config.js</code> (инструкция в README). При первом входе Кура предложит перенести туда текущие данные.</p>`}
+          : `<p class="hint">Сейчас данные только в этом браузере. Чтобы включить вход и облако, впишите настройки проекта в <code>js/firebase-config.js</code> (инструкция в README). При первом входе Store предложит перенести туда текущие данные.</p>`}
         </section>
       </div>`;
     }
@@ -309,10 +328,12 @@ function posList() {
   const { q, cat } = st.pos, s = q.trim().toLowerCase();
   return S.products.filter(p => (!cat || p.cat === cat) && (!s || p.name.toLowerCase().includes(s) || String(p.sku).toLowerCase().includes(s) || String(p.barcode).includes(s)));
 }
+const posCatChips = () => [['', 'Все'], ...cats().map(c => [c, c])].map(([v, l]) =>
+  `<button class="cchip" style="--c:${v ? colorOf(v) : 'var(--ink)'}" data-act="posCat" data-k="${esc(v)}" aria-pressed="${st.pos.cat === v}">${v ? catIco(v) : ''}${esc(l)}</button>`).join('');
 function posTiles() {
   const l = posList();
-  return l.map(p => `<button class="tile${p.qty <= 0 ? ' out' : ''}" data-act="add" data-id="${p.id}">
-      <span>${esc(p.name)}</span><small>${esc(p.sku)} · ост. ${qtyF(p.qty)} ${esc(p.unit)}</small><b>${money(p.price)}</b></button>`).join('')
+  return l.map(p => `<button class="tile${p.qty <= 0 ? ' out' : ''}" data-act="add" data-id="${p.id}">${thumb(p)}
+      <span class="tb"><span>${esc(p.name)}</span><small>${p.sku ? esc(p.sku) + ' · ' : ''}ост. ${qtyF(p.qty)} ${esc(p.unit)}</small><b>${money(p.price)}</b></span></button>`).join('')
     || '<p class="empty">Ничего не найдено</p>';
 }
 const cartSub = () => st.pos.cart.reduce((t, c) => t + c.qty * (P(c.pid)?.price || 0), 0);
@@ -357,15 +378,25 @@ function stockTable() {
   const sumQ = l.reduce((t, p) => t + p.qty, 0), sumC = l.reduce((t, p) => t + Math.max(0, p.qty) * p.cost, 0);
   return `<div class="scroll"><table class="stack"><thead><tr><th>Товар</th><th>Категория</th><th class="n">Остаток</th><th class="n">Себест.</th><th class="n">Цена</th><th class="n">Наценка</th><th class="n">Сумма</th></tr></thead>
     <tbody>${l.map(p => `<tr data-act="editProd" data-id="${p.id}" class="${p.qty <= p.min ? 'low' : ''}">
-      <td>${esc(p.name)}<small>${esc(p.sku)}${p.barcode ? ' · ' + esc(p.barcode) : ''}</small></td><td>${esc(p.cat)}</td>
+      <td><span class="pn">${thumb(p, 'sm')}<span>${esc(p.name)}<small>${[p.sku, p.barcode].filter(Boolean).map(esc).join(' · ')}</small></span></span></td>
+      <td>${p.cat ? `<span class="ct" style="--c:${colorOf(p.cat)}">${catIco(p.cat)}${esc(p.cat)}</span>` : ''}</td>
       <td class="n q">${qtyF(p.qty)} ${esc(p.unit)}</td><td class="n">${money(p.cost)}</td><td class="n">${money(p.price)}</td>
       <td class="n ${p.price < p.cost ? 'neg' : ''}">${markup(p.price, p.cost)}%</td><td class="n">${money(Math.max(0, p.qty) * p.cost)}</td></tr>`).join('')}</tbody>
     <tfoot><tr><td>Позиций: ${l.length}</td><td></td><td class="n">${qtyF(sumQ)}</td><td></td><td></td><td></td><td class="n">${money(sumC)}</td></tr></tfoot></table></div>`;
 }
 
+let dlgPhoto; // фото в открытой карточке: undefined — не меняли, null — убрали, строка — новое
 function productDlg(id, onSaved) {
   const p = id ? P(id) : { name: '', sku: '', barcode: '', cat: '', unit: 'шт', cost: '', price: '', qty: 0, min: 0 };
+  dlgPhoto = undefined;
+  const ph = id ? photoOf(id) : '';
   openDlg(`<h3>${id ? 'Карточка товара' : 'Новый товар'}</h3>
+    <div class="phrow">
+      <span id="dlgPh">${phBox(p.cat, ph, 'big')}</span>
+      <div class="acts" style="margin:0"><label class="btn ghost">${ph ? 'Заменить фото' : 'Добавить фото'}<input type="file" id="phFile" accept="image/*" hidden></label>
+        <button type="button" class="btn ghost danger" data-act="phDel" ${ph ? '' : 'hidden'}>Убрать фото</button>
+        <p class="hint w100">Можно снять на телефон или выбрать из галереи. Фото обрежется до квадрата.</p></div>
+    </div>
     <div class="fg">
       <label class="w">Название<input name="name" required value="${esc(p.name)}"></label>
       <label>Артикул<input name="sku" value="${esc(p.sku)}"></label>
@@ -393,6 +424,7 @@ function productDlg(id, onSaved) {
     let saved;
     if (id) saved = Object.assign(P(id), data);
     else { saved = { id: uid(), ...data, qty: num(d.qty) }; S.products.push(saved); }
+    if (dlgPhoto !== undefined) setPhoto(saved.id, dlgPhoto);
     save(); toast(id ? 'Товар сохранён' : 'Товар добавлен');
     onSaved ? onSaved(saved) : render();
   });
@@ -465,7 +497,7 @@ function priceTable() {
   const l = prList();
   if (!l.length) return '<p class="empty">Нет товаров</p>';
   return `<div class="scroll"><table class="stack"><thead><tr><th>Товар</th><th class="n">Себест.</th><th class="n">Цена сейчас</th><th class="n">Наценка</th><th class="n">Новая цена</th><th class="n">Новая наценка</th></tr></thead><tbody>
-    ${l.map(p => { const n = prNew(p); return `<tr><td>${esc(p.name)}<small>${esc(p.cat)}</small></td><td class="n">${money(p.cost)}</td>
+    ${l.map(p => { const n = prNew(p); return `<tr><td><span class="pn">${thumb(p, 'sm')}<span>${esc(p.name)}<small>${esc(p.cat)}</small></span></span></td><td class="n">${money(p.cost)}</td>
       <td class="n"><input data-price="${p.id}" inputmode="decimal" value="${p.price}" aria-label="Цена ${esc(p.name)}"></td>
       <td class="n ${p.price < p.cost ? 'neg' : ''}">${markup(p.price, p.cost)}%</td>
       <td class="n"><b class="${n > p.price ? 'pos-v' : n < p.price ? 'neg' : ''}">${money(n)}</b></td><td class="n">${markup(n, p.cost)}%</td></tr>`; }).join('')}
@@ -567,7 +599,7 @@ function entryForm() {
     <div class="chips" id="mChips">${chipsHtml()}</div>`;
 }
 function chipsHtml() {
-  return catsOf(mst.kind).map(c => `<button class="cchip" style="--c:${colorOf(c)}" data-act="mCat" data-k="${esc(c)}" aria-pressed="${mst.cat === c}"><i></i>${esc(c)}</button>`).join('')
+  return catsOf(mst.kind).map(c => `<button class="cchip" style="--c:${colorOf(c)}" data-act="mCat" data-k="${esc(c)}" aria-pressed="${mst.cat === c}">${catIco(c)}${esc(c)}</button>`).join('')
     + `<button class="cchip add" data-act="mNewCat">+ статья</button>`;
 }
 function entryPreview() {
@@ -655,7 +687,7 @@ function moneyList() {
     const out = es.filter(e => e.kind !== 'in').reduce((t, e) => t + e.sum, 0);
     const dt = new Date(d + 'T12:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', weekday: 'short' });
     return `<div class="day"><span>${dt}</span><span>${out ? '−' + money(out) : ''}</span></div>` + es.map(e => `<button class="rec" style="--c:${colorOf(e.cat)}" data-act="mEdit" data-id="${e.id}">
-      <span class="dot"></span><span>${esc(e.cat)}<small>${esc(e.note || 'без комментария')} · ${WAL[e.wallet] || WAL.cash}</small></span>
+      <span class="ph xs">${catIco(e.cat)}</span><span>${esc(e.cat)}<small>${esc(e.note || 'без комментария')} · ${WAL[e.wallet] || WAL.cash}</small></span>
       <b class="${e.kind === 'in' ? 'in' : ''}">${e.kind === 'in' ? '+' : '−'}${money(e.sum)}</b></button>`).join('');
   }).join('');
 }
@@ -740,13 +772,28 @@ async function voidOp(id) {
   o.void = true; save(); toast('Операция отменена'); render();
 }
 
+// ───────────── иконки категорий ─────────────
+let iconCat = '';
+function iconsDlg() {
+  const all = [...new Set([...cats(), ...S.cfg.expCats, ...S.cfg.inCats])];
+  openDlg(`<h3>Иконки категорий</h3><p class="hint" style="margin:-8px 0 14px">Иконка подбирается по названию сама. Нажмите на категорию, чтобы выбрать другую.</p>
+    <div class="icgrid">${all.map(c => `<button type="button" class="icitem" style="--c:${colorOf(c)}" data-act="pickIcon" data-k="${esc(c)}">${phBox(c, '', 'md')}<span>${esc(c)}</span></button>`).join('')}</div>
+    <div class="acts"><span class="sp"></span><button type="button" class="btn" data-act="close">Готово</button></div>`, () => {});
+}
+function pickIconDlg(cat) {
+  iconCat = cat; const curK = iconKey(cat, S.cfg.catIcons), own = S.cfg.catIcons[cat];
+  openDlg(`<h3>${esc(cat)}</h3>
+    <div class="icgrid" style="--c:${colorOf(cat)}">${Object.entries(ICONS).map(([k, [t]]) => `<button type="button" class="icitem${k === curK ? ' on' : ''}" data-act="setIcon" data-k="${k}" title="${t}">${ico(k)}<span>${t}</span></button>`).join('')}</div>
+    <div class="acts">${own ? '<button type="button" class="btn ghost" data-act="setIcon" data-k="">Подбирать автоматически</button>' : ''}<span class="sp"></span><button type="button" class="btn" data-act="icons">Назад</button></div>`, () => {});
+}
+
 // ───────────── резервные копии ─────────────
 const json = () => JSON.stringify(S, null, 1);
 function exportJson() {
   try {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([json()], { type: 'application/json' }));
-    a.download = `kura-${dkey(Date.now())}.json`; a.click();
+    a.download = `store-${dkey(Date.now())}.json`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     toast('Файл копии сохранён');
   } catch (e) { toast('Скачивание недоступно: используйте «Скопировать JSON»'); }
@@ -757,12 +804,12 @@ async function importJson(file) {
     if (!Array.isArray(d.products) || !Array.isArray(d.ops) || !d.cfg) throw 0;
     if (!await ask(`Заменить текущие данные копией? Товаров в копии: ${d.products.length}.`, 'Заменить')) return;
     S = migrate({ ...blank(), ...d }); save(); toast('Копия загружена'); render();
-  } catch (e) { toast('Это не файл копии Куры'); }
+  } catch (e) { toast('Это не файл резервной копии'); }
 }
 
 // ───────────── диалоги и уведомления ─────────────
 let onSubmit = null;
-function openDlg(html, fn) { $('#dlgF').innerHTML = html; onSubmit = fn; const d = $('#dlg'); if (!d.open) d.showModal(); $('#dlgF input:not([readonly])')?.focus(); }
+function openDlg(html, fn) { $('#dlgF').innerHTML = html; onSubmit = fn; const d = $('#dlg'); if (!d.open) d.showModal(); $('#dlgF input:not([readonly]):not([type=file])')?.focus(); }
 $('#dlgF').addEventListener('submit', e => { e.preventDefault(); if (onSubmit && onSubmit(new FormData(e.target)) === false) return; $('#dlg').close(); });
 function ask(text, ok = 'Да') {
   return new Promise(res => {
@@ -780,6 +827,11 @@ function toast(t, undo) {
 // ───────────── действия по клику ─────────────
 const A = {
   ...mActs,
+  posCat: d => { st.pos.cat = d.k; $('#posCats').innerHTML = posCatChips(); drawTiles(); },
+  phDel: () => { dlgPhoto = null; $('#dlgPh').innerHTML = phBox($('#dlgF').cat.value, '', 'big'); $('[data-act=phDel]').hidden = true; },
+  icons: () => iconsDlg(),
+  pickIcon: d => pickIconDlg(d.k),
+  setIcon: d => { if (d.k) S.cfg.catIcons[iconCat] = d.k; else delete S.cfg.catIcons[iconCat]; save(); render(); iconsDlg(); },
   add: d => addToCart(d.id),
   dec: d => { const c = st.pos.cart.find(c => c.pid === d.id); if (!c) return; c.qty--; if (c.qty <= 0) st.pos.cart = st.pos.cart.filter(x => x !== c); drawCart(); },
   clearCart: () => { st.pos.cart = []; st.pos.disc = 0; drawCart(); },
@@ -791,7 +843,7 @@ const A = {
   delProd: async d => {
     const p = P(d.id); $('#dlg').close();
     if (!await ask(`Удалить «${p.name}»? История продаж сохранится.`, 'Удалить')) return;
-    S.products = S.products.filter(x => x.id !== d.id); save(); toast('Товар удалён'); render();
+    S.products = S.products.filter(x => x.id !== d.id); setPhoto(d.id, null); save(); toast('Товар удалён'); render();
   },
   close: () => $('#dlg').close(),
   toReceipt: d => { st.rc = newRc(); const p = P(d.id); st.rc.rows = [{ pid: d.id, qty: Math.max(1, p.min * 2 - p.qty), cost: p.cost }]; location.hash = 'receipt'; },
@@ -821,7 +873,6 @@ document.addEventListener('click', e => {
 const cfgSet = (k, v) => { S.cfg[k] = v; save(); $('#shopName').textContent = S.cfg.shop; };
 const I = {
   posQ: el => { st.pos.q = el.value; drawTiles(); },
-  posCat: el => { st.pos.cat = el.value; drawTiles(); },
   disc: el => { st.pos.disc = Math.min(100, Math.max(0, num(el.value))); $('#cartTotal').textContent = money(cartTotal()); },
   stQ: el => { st.stock.q = el.value; $('#stTable').innerHTML = stockTable(); },
   stCat: el => { st.stock.cat = el.value; $('#stTable').innerHTML = stockTable(); },
@@ -864,6 +915,11 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const el = e.target;
   if (el.id === 'imp' && el.files[0]) return importJson(el.files[0]), el.value = '';
+  if (el.id === 'phFile' && el.files[0]) {
+    makePhoto(el.files[0]).then(d => { dlgPhoto = d; $('#dlgPh').innerHTML = phBox('', d, 'big'); $('[data-act=phDel]').hidden = false; })
+      .catch(() => toast('Не удалось открыть фото. Попробуйте JPG или PNG'));
+    return el.value = '';
+  }
   if (el.dataset.rc === 'pid') { const r = st.rc.rows[+el.dataset.i], p = P(el.value); r.pid = el.value; if (p) r.cost = p.cost; return drawRc(); }
   if (el.dataset.price) {
     const p = P(el.dataset.price), v = num(el.value); if (!p || v <= 0) return;
@@ -905,13 +961,13 @@ function go() {
   if (!S) return;
   const h = location.hash.slice(1); cur = V[h] ? h : 'dashboard';
   $$('.nav a').forEach(a => a.hash === '#' + cur ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  document.title = V[cur].t + ' — Кура';
+  document.title = V[cur].t + ' — Store';
   render(); scrollTo(0, 0);
 }
 $('#today').textContent = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
 addEventListener('hashchange', go);
 addEventListener('storage', e => { // вторая вкладка без облака
-  if (S && Store.mode === 'local' && e.key === Store.key) try { S = migrate(JSON.parse(e.newValue)); render(); } catch (x) {}
+  if (S && Store.mode === 'local' && e.key === Store.key) try { const n = JSON.parse(e.newValue); n.photos = S.photos; S = migrate(n); render(); } catch (x) {}
 });
 // изменения с другого устройства: перерисовать, но не мешать, пока вы что-то вводите
 let remoteDirty = false;
